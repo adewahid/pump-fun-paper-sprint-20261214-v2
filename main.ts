@@ -292,6 +292,15 @@ await runBot({
         const capSol = Number(state.maxBuyLamports(coin.mint)) / SOL;
         const stakeSol = Math.min(stakeCap, capSol * 0.95,
           Number(state.freeCashLamports()) / SOL * 0.15);
+        // Robustness guard (revision): a single malformed curve or cash
+        // figure must never poison the whole batch. NaN/Infinity would
+        // slip past the MIN_STAKE comparison below (every NaN comparison
+        // is false) and then throw inside BigInt(Math.floor(...)) when
+        // the order is built, losing exits queued earlier in this batch.
+        // Rejecting non-finite stakes here keeps one bad coin from
+        // aborting the reply, at zero cost to the strategy: a finite
+        // stake is the only kind that could ever have filled anyway.
+        if (!Number.isFinite(stakeSol) || !Number.isFinite(price)) continue;
         if (stakeSol < MIN_STAKE_SOL) continue;
         const score = buyShare * Math.log1p(coin.buyVol) *
           (1 + Math.min(momentum, 0.6)) * Math.log1p(realSol);
